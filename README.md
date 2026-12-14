@@ -14,6 +14,7 @@ silently expires again.
 - List credits sorted by expiry date with days remaining
 - `check` mode for cron/CI: exits non-zero when a credit is expired or
   expiring within a configurable window
+- Bulk-import credits from CSV or JSON billing exports
 - Plain JSON storage you can read, edit, and back up
 - No dependencies beyond the Python standard library
 
@@ -56,6 +57,23 @@ Remove a credit:
 creditwatch remove "GCP welcome credit"
 ```
 
+Import credits from a CSV file (for example, a billing export you
+cleaned up). Required columns: `name,provider,amount,expires`;
+`currency` (default USD) and `note` are optional. Credits whose name
+is already tracked are skipped, so re-importing is safe:
+
+```bash
+creditwatch import credits.csv
+```
+
+The same works for JSON exports — a list of credit objects (or an
+object with a `credits` list) using the same field names. The format
+is detected from the file extension:
+
+```bash
+creditwatch import credits.json
+```
+
 Credits are stored in `~/.creditwatch/credits.json` by default; use
 `--store PATH` to keep them somewhere else (for example, inside a dotfiles
 repository).
@@ -77,7 +95,6 @@ pytest
 
 ## Roadmap
 
-- Import credits from provider billing exports (CSV/JSON)
 - Optional balance tracking (spent vs. remaining)
 - Webhook / email notifications from `check`
 
