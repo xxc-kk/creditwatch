@@ -7,7 +7,7 @@ import sys
 from datetime import date
 from pathlib import Path
 
-from .core import Credit, CreditStore
+from .core import Credit, CreditStore, parse_credits_csv, parse_credits_json
 
 DEFAULT_STORE = Path.home() / ".creditwatch" / "credits.json"
 
@@ -76,6 +76,14 @@ def build_parser() -> argparse.ArgumentParser:
     p_rm = sub.add_parser("remove", help="Remove a credit by name")
     p_rm.add_argument("name")
 
+    p_import = sub.add_parser(
+        "import",
+        help="Import credits from a CSV or JSON file "
+        "(fields: name,provider,amount,expires[,currency,note]; "
+        "format is detected from the file extension)",
+    )
+    p_import.add_argument("file", type=Path, help="CSV or JSON file to import")
+
     return parser
 
 
@@ -132,6 +140,29 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         print(f"No credit named: {args.name}")
         return 1
+
+    if args.command == "import":
+        try:
+            text = args.file.read_text(encoding="utf-8-sig")
+        except OSError as exc:
+            print(f"Cannot read {args.file}: {exc}")
+            return 2
+        if args.file.suffix.lower() == ".json" or text.lstrip()[:1] in ("[", "{"):
+            credits, errors = parse_credits_json(text)
+        else:
+            credits, errors = parse_credits_csv(text)
+        added, skipped = store.import_credits(credits)
+        for credit in added:
+            print(f"Added: {_fmt(credit, today, args.warn_days)}")
+        for name in skipped:
+            print(f"Skipped (already tracked): {name}")
+        for error in errors:
+            print(f"Error: {error}")
+        print(
+            f"Imported {len(added)} credit(s), "
+            f"skipped {len(skipped)}, {len(errors)} error(s)."
+        )
+        return 1 if errors else 0
 
     return 0
 
