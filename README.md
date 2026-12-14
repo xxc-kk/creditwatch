@@ -15,6 +15,8 @@ silently expires again.
 - `check` mode for cron/CI: exits non-zero when a credit is expired or
   expiring within a configurable window
 - Bulk-import credits from CSV or JSON billing exports
+- Balance tracking: record spending and see what is left; fully spent
+  credits stop triggering expiry warnings
 - Plain JSON storage you can read, edit, and back up
 - No dependencies beyond the Python standard library
 
@@ -49,6 +51,12 @@ Check for credits that need attention (exit code 1 if any do):
 
 ```bash
 creditwatch check --warn-days 30
+```
+
+Record spending against a credit (the list then shows the balance left):
+
+```bash
+creditwatch spend "GCP welcome credit" 42.50
 ```
 
 Remove a credit:
@@ -95,7 +103,6 @@ pytest
 
 ## Roadmap
 
-- Optional balance tracking (spent vs. remaining)
 - Webhook / email notifications from `check`
 
 ## License
