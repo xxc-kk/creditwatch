@@ -20,6 +20,12 @@ class Credit:
     currency: str
     expires: str  # ISO date, YYYY-MM-DD
     note: str = ""
+    remaining: float | None = None  # None means nothing spent yet
+
+    @property
+    def balance(self) -> float:
+        """Amount left to spend; the full amount until spending is recorded."""
+        return self.amount if self.remaining is None else self.remaining
 
     def days_left(self, today: date | None = None) -> int:
         """Days until expiry; negative means already expired."""
@@ -67,16 +73,38 @@ class CreditStore:
             return True
         return False
 
+    def spend(self, name: str, amount: float) -> Credit | None:
+        """Record spending against a credit; returns it, or None if unknown.
+
+        Raises ValueError for a non-positive amount or overspending the
+        remaining balance, so a typo never silently corrupts the ledger.
+        """
+        if amount <= 0:
+            raise ValueError("spend amount must be positive")
+        for credit in self.credits:
+            if credit.name == name:
+                if amount > credit.balance:
+                    raise ValueError(
+                        f"cannot spend {amount:g} of {name!r}: "
+                        f"only {credit.balance:g} {credit.currency} left"
+                    )
+                credit.remaining = round(credit.balance - amount, 10)
+                self.save()
+                return credit
+        return None
+
     def sorted_by_expiry(self) -> list[Credit]:
         return sorted(self.credits, key=lambda c: c.expires)
 
     def expiring_soon(
         self, today: date | None = None, warn_days: int = 30
     ) -> list[Credit]:
+        # A fully spent credit needs no warning, however close its expiry.
         return [
             c
             for c in self.sorted_by_expiry()
-            if c.status(today, warn_days) in ("expiring", "expired")
+            if c.balance > 0
+            and c.status(today, warn_days) in ("expiring", "expired")
         ]
 
     def import_credits(
@@ -136,6 +164,11 @@ def parse_credits_csv(text: str) -> tuple[list[Credit], list[str]]:
                 currency=(row.get("currency") or "USD").strip() or "USD",
                 expires=(row.get("expires") or "").strip(),
                 note=(row.get("note") or "").strip(),
+                remaining=(
+                    float(row["remaining"])
+                    if (row.get("remaining") or "").strip()
+                    else None
+                ),
             )
             if not credit.name or not credit.provider:
                 raise ValueError("name and provider must not be empty")
@@ -188,6 +221,11 @@ def parse_credits_json(text: str) -> tuple[list[Credit], list[str]]:
                 currency=str(item.get("currency") or "USD").strip() or "USD",
                 expires=str(item["expires"]).strip(),
                 note=str(item.get("note") or "").strip(),
+                remaining=(
+                    float(item["remaining"])
+                    if item.get("remaining") is not None
+                    else None
+                ),
             )
             if not credit.name or not credit.provider:
                 raise ValueError("name and provider must not be empty")

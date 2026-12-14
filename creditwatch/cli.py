@@ -17,9 +17,16 @@ def _fmt(credit: Credit, today: date, warn_days: int) -> str:
     status = credit.status(today, warn_days)
     marker = {"expired": "EXPIRED", "expiring": "EXPIRING", "ok": "ok"}[status]
     when = f"{left} days left" if left >= 0 else f"expired {-left} days ago"
+    if credit.remaining is None:
+        money = f"{credit.amount:g} {credit.currency}"
+    else:
+        money = (
+            f"{credit.balance:g} of {credit.amount:g} "
+            f"{credit.currency} remaining"
+        )
     return (
         f"[{marker}] {credit.name} ({credit.provider}): "
-        f"{credit.amount:g} {credit.currency}, expires {credit.expires} ({when})"
+        f"{money}, expires {credit.expires} ({when})"
     )
 
 
@@ -72,6 +79,12 @@ def build_parser() -> argparse.ArgumentParser:
         default=argparse.SUPPRESS,
         help="Warn when a credit expires within this many days (default: 30)",
     )
+
+    p_spend = sub.add_parser(
+        "spend", help="Record spending against a credit's balance"
+    )
+    p_spend.add_argument("name")
+    p_spend.add_argument("amount", type=float, help="Amount spent")
 
     p_rm = sub.add_parser("remove", help="Remove a credit by name")
     p_rm.add_argument("name")
@@ -132,6 +145,18 @@ def main(argv: list[str] | None = None) -> int:
             )
             return 1
         print("All credits are fine.")
+        return 0
+
+    if args.command == "spend":
+        try:
+            credit = store.spend(args.name, args.amount)
+        except ValueError as exc:
+            print(f"Error: {exc}")
+            return 2
+        if credit is None:
+            print(f"No credit named: {args.name}")
+            return 1
+        print(f"Spent {args.amount:g} {credit.currency}: {_fmt(credit, today, args.warn_days)}")
         return 0
 
     if args.command == "remove":
